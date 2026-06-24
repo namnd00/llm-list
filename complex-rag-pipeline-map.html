@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Complex RAG — Pipeline Map</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700;12..96,800&family=Inter:wght@400;500;600&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" />
+<style>
+  :root{
+    --bg:#F5F6F8;
+    --surface:#FFFFFF;
+    --ink:#181F2A;
+    --ink-2:#39435280;
+    --muted:#5A6678;
+    --muted-2:#8893A4;
+    --line:#D9DFE8;
+    --line-2:#C5CDDA;
+    --edge:#A4AEBE;
+    --edge-hot:#384455;
+
+    --prepare:#5B6B7A;
+    --index:#159A8A;
+    --retrieve:#2E74E0;
+    --reason:#6A53D8;
+    --plan:#B0479E;
+    --answer:#E0922A;
+    --eval:#3DA35D;
+
+    --disp:'Bricolage Grotesque',system-ui,sans-serif;
+    --sans:'Inter',system-ui,-apple-system,sans-serif;
+    --mono:'Space Mono',ui-monospace,Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{background:var(--bg);color:var(--ink);font-family:var(--sans);-webkit-font-smoothing:antialiased;overflow-x:hidden}
+  .wrap{max-width:1300px;margin:0 auto;padding:24px 20px 48px}
+
+  header.top{display:flex;flex-wrap:wrap;align-items:flex-end;gap:14px 28px;justify-content:space-between}
+  .eyebrow{font-family:var(--mono);font-size:11px;letter-spacing:.16em;color:var(--muted);text-transform:uppercase;margin:0 0 7px}
+  h1{font-family:var(--disp);font-weight:800;font-size:clamp(25px,4.4vw,42px);letter-spacing:-.02em;line-height:.96;margin:0;color:var(--ink)}
+  .sub{margin:9px 0 0;color:var(--ink);font-size:14px;max-width:60ch;line-height:1.5;opacity:.78}
+  .sub code{font-family:var(--mono);font-size:.88em;background:#e9edf3;border:1px solid var(--line);border-radius:4px;padding:1px 5px}
+  .sub a{color:var(--retrieve);text-decoration:none;border-bottom:1px solid transparent}
+  .sub a:hover{border-color:var(--retrieve)}
+  .repo{flex:none;font-family:var(--mono);font-size:12px;color:var(--ink);text-decoration:none;border:1px solid var(--line-2);padding:9px 13px;border-radius:9px;background:var(--surface);white-space:nowrap;transition:.16s}
+  .repo:hover{border-color:var(--ink)}
+  .repo b{color:var(--eval)}
+
+  .stats{display:flex;flex-wrap:wrap;border:1px solid var(--line);border-radius:12px;background:var(--surface);margin:20px 0 16px;overflow:hidden}
+  .stat{flex:1 1 0;min-width:104px;padding:12px 16px;border-right:1px solid var(--line)}
+  .stat:last-child{border-right:0}
+  .stat .v{font-family:var(--disp);font-weight:700;font-size:21px;line-height:1}
+  .stat .l{font-family:var(--mono);font-size:9px;letter-spacing:.09em;color:var(--muted);text-transform:uppercase;margin-top:5px}
+  .stat .v span{color:var(--plan)}
+
+  .bar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:14px}
+  .seg{display:inline-flex;background:var(--surface);border:1px solid var(--line-2);border-radius:11px;padding:3px;gap:2px}
+  .seg button{font-family:var(--mono);font-size:12px;color:var(--muted);background:transparent;border:0;padding:8px 15px;border-radius:8px;cursor:pointer;transition:.16s}
+  .seg button:hover{color:var(--ink)}
+  .seg button[aria-pressed="true"]{background:var(--ink);color:#fff}
+  .recipe{font-family:var(--mono);font-size:11px;color:var(--muted);text-align:right}
+  .recipe b{color:var(--ink-2);color:var(--reason)}
+
+  .stage-wrap{display:grid;grid-template-columns:minmax(0,1fr) 358px;gap:18px;align-items:start}
+  .boardwrap{overflow:auto;border:1px solid var(--line);border-radius:14px;background:
+    radial-gradient(circle at 1px 1px, #dfe4ec 1px, transparent 0) 0 0/22px 22px,
+    var(--surface);max-height:78vh}
+  .board{position:relative;padding:8px;min-width:620px}
+  svg.flow{display:block;width:100%;height:auto}
+  .hint{font-family:var(--mono);font-size:11px;color:var(--muted-2);margin:10px 4px 0;line-height:1.5}
+  .legend{display:flex;flex-wrap:wrap;gap:7px 8px;margin:14px 0 0}
+  .chip{display:inline-flex;align-items:center;gap:7px;font-family:var(--mono);font-size:11px;color:var(--ink);background:var(--surface);border:1px solid var(--line);padding:5px 10px 5px 8px;border-radius:20px;cursor:default;user-select:none}
+  .chip .dot{width:9px;height:9px;border-radius:3px;flex:none}
+  .stacknote{font-family:var(--sans);font-size:12px;color:var(--ink);opacity:.82;background:var(--surface);border:1px solid var(--line);border-left:3px solid var(--prepare);border-radius:9px;padding:10px 13px;margin-top:14px;line-height:1.55}
+  .stacknote b{opacity:1;color:var(--ink)}
+  .stacknote code{font-family:var(--mono);font-size:.86em;background:#eef1f5;border:1px solid var(--line);border-radius:4px;padding:0 4px}
+
+  /* svg elements */
+  .edge{fill:none;stroke:var(--edge);stroke-width:1.7;transition:stroke .16s,stroke-width .16s}
+  .edge.dash{stroke-dasharray:5 5}
+  .edge.loop{stroke:var(--plan);stroke-dasharray:6 5;opacity:.85}
+  .elabel{font-family:var(--mono);font-size:9px;fill:var(--muted)}
+  .elabel rect{fill:var(--surface);opacity:.94}
+  .node{cursor:pointer}
+  .node .box{transition:stroke .16s,filter .16s}
+  .node .nm{font-family:var(--disp);font-weight:700;font-size:13px;fill:var(--ink)}
+  .node .nm.sm{font-size:12px}
+  .node .sub{font-family:var(--mono);font-size:8.5px;fill:var(--muted)}
+  .node:focus{outline:none}
+  .node:hover .box,.node:focus-visible .box{filter:drop-shadow(0 5px 14px rgba(24,31,42,.16))}
+  .node.sel .box{stroke-width:2.6}
+  .kbnode .nm{font-size:11.5px}
+  .phaselabel .pn{font-family:var(--disp);font-weight:700;font-size:14px;fill:var(--ink)}
+  .phaselabel .pi{font-family:var(--mono);font-size:9px;fill:var(--muted-2)}
+
+  svg.flow.dim .node:not(.on){opacity:.32}
+  svg.flow.dim .edge:not(.on){opacity:.12}
+  svg.flow.dim .elabel:not(.on){opacity:.2}
+
+  /* panel */
+  .panel{position:sticky;top:18px;background:var(--surface);border:1px solid var(--line);border-radius:14px;min-height:540px;overflow:hidden}
+  .ph{padding:18px 18px 15px;border-bottom:1px solid var(--line);position:relative}
+  .accentbar{position:absolute;left:0;top:0;right:0;height:4px;background:var(--line-2)}
+  .pe{font-family:var(--mono);font-size:10px;letter-spacing:.12em;color:var(--muted);text-transform:uppercase}
+  .ph h2{margin:9px 0 3px;font-family:var(--disp);font-weight:700;font-size:21px;line-height:1.08}
+  .pb{padding:16px 18px 22px}
+  .block{margin-bottom:16px}
+  .sec-h{font-family:var(--mono);font-size:10px;letter-spacing:.1em;color:var(--muted-2);margin:0 0 7px;text-transform:uppercase}
+  .role{font-size:14px;line-height:1.55;color:var(--ink);opacity:.9}
+  .uses{display:inline-flex;flex-wrap:wrap;gap:6px}
+  .usechip{font-family:var(--mono);font-size:11px;color:var(--ink-2);color:#46506280;background:#f1f4f8;border:1px solid var(--line);border-radius:7px;padding:5px 9px;color:var(--muted)}
+  .loopnote{font-size:12.5px;line-height:1.45;color:var(--ink);background:#fbf1f8;border:1px solid #f0d6e8;border-radius:8px;padding:9px 12px}
+  .loopnote b{color:var(--plan)}
+  .empty{display:flex;flex-direction:column;justify-content:center;height:100%;padding:30px 24px;gap:13px;color:var(--muted)}
+  .empty .big{font-family:var(--disp);font-size:17px;color:var(--ink);font-weight:700;line-height:1.2}
+  .empty p{margin:0;font-size:13px;line-height:1.55;color:var(--ink);opacity:.82}
+  .empty .mini{display:flex;flex-direction:column;gap:8px;margin-top:4px}
+  .empty .mini div{display:flex;align-items:center;gap:9px;font-size:12.5px}
+  .empty .k{font-family:var(--mono);font-size:10px;color:var(--ink-2);color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:3px 7px;background:#f1f4f8;white-space:nowrap}
+  .closex{position:absolute;top:14px;right:14px;width:28px;height:28px;border-radius:8px;border:1px solid var(--line);background:#f1f4f8;color:var(--muted);font-family:var(--mono);cursor:pointer;display:none;line-height:1}
+  .closex:hover{color:var(--ink)}
+
+  @media (max-width:960px){
+    .stage-wrap{grid-template-columns:1fr}
+    .recipe{display:none}
+    .panel{position:fixed;left:0;right:0;bottom:0;top:auto;border-radius:18px 18px 0 0;z-index:40;max-height:76vh;overflow:auto;transform:translateY(106%);transition:transform .26s cubic-bezier(.2,.8,.2,1);min-height:0;box-shadow:0 -18px 48px rgba(24,31,42,.2)}
+    .panel.open{transform:translateY(0)}
+    .closex{display:block}
+    .panel .empty{display:none}
+    .grip{display:block;width:38px;height:4px;border-radius:4px;background:var(--line-2);margin:10px auto 0}
+  }
+  @media (min-width:961px){.grip{display:none}}
+  @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <p class="eyebrow">complex-RAG-guide · LangGraph + RAGAS</p>
+      <h1>A Complex RAG Pipeline</h1>
+      <p class="sub">A plan-and-execute agent over a book: it anonymizes the question, plans, routes each task to the right retriever, re-plans on what it learns, then answers — and grades itself. Tap any step. <a href="https://github.com/FareedKhan-dev/complex-RAG-guide" target="_blank" rel="noopener">Source ↗</a></p>
+    </div>
+    <a class="repo" href="https://github.com/FareedKhan-dev/complex-RAG-guide" target="_blank" rel="noopener">★ <b>442</b> · Apache-2.0</a>
+  </header>
+
+  <div class="stats" id="stats"></div>
+
+  <div class="bar">
+    <div class="seg" role="group" aria-label="View">
+      <button id="viewPipe" aria-pressed="true">Pipeline</button>
+      <button id="viewBuild" aria-pressed="false">Build order</button>
+    </div>
+    <div class="recipe">one recipe, repeated · <b>prompt → chain → function</b></div>
+  </div>
+
+  <div class="stage-wrap">
+    <div>
+      <div class="boardwrap">
+        <div class="board">
+          <svg class="flow" id="flow" viewBox="0 0 920 1010" role="img" aria-label="Agentic RAG pipeline flow diagram">
+            <defs>
+              <marker id="arrow" markerWidth="9" markerHeight="9" refX="6.5" refY="4" orient="auto-start-reverse">
+                <path d="M1,1 L7,4 L1,7" fill="none" stroke="#A4AEBE" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+              </marker>
+            </defs>
+            <g id="edges"></g>
+            <g id="nodes"></g>
+          </svg>
+        </div>
+      </div>
+      <div class="hint" id="hint"></div>
+      <div class="legend" id="legend"></div>
+      <div class="stacknote" id="stacknote">
+        <b>The stack.</b> Built with <code>LangChain</code> · <code>LangGraph</code> · <code>FAISS</code> · <code>RAGAS</code>. Most reasoning runs on Llama-3.3-70B (Together) and Llama-3-70B (Groq); chapter summaries use DeepSeek-V3; embeddings use M2-BERT-32K. Every reasoning step shares one shape: a prompt template, a chain, and a function.
+      </div>
+    </div>
+
+    <aside class="panel" id="panel" aria-live="polite">
+      <button class="closex" id="closex" aria-label="Close">✕</button>
+      <div class="grip"></div>
+      <div id="panelInner">
+        <div class="empty">
+          <div class="big">Retrieval, but with a plan.</div>
+          <p>Basic RAG retrieves once and answers. This one builds a plan, executes it task-by-task across three different retrievers, and re-plans on what it finds — looping until the question can actually be answered.</p>
+          <p style="opacity:.6">Pick any node to see what it does and which model drives it.</p>
+          <div class="mini">
+            <div><span class="k">click</span> open a step</div>
+            <div><span class="k">hover</span> light its connections</div>
+            <div><span class="k">Build order</span> see how the guide is built</div>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   complex-RAG-guide — FareedKhan-dev
+============================================================ */
+const STAGES = {
+  prepare:{c:"#5B6B7A", n:"Prepare"},
+  index:{c:"#159A8A", n:"Index"},
+  retrieve:{c:"#2E74E0", n:"Retrieve"},
+  reason:{c:"#6A53D8", n:"Reason / filter"},
+  plan:{c:"#B0479E", n:"Plan / agent"},
+  answer:{c:"#E0922A", n:"Answer"},
+  eval:{c:"#3DA35D", n:"Evaluate"}
+};
+const STAGE_ORDER=["prepare","index","retrieve","reason","plan","answer","eval"];
+
+const STATS=[
+  {v:"3", l:"retrieval lanes", accent:true},
+  {v:"1,337", l:"book quotes"},
+  {v:"612", l:"text chunks"},
+  {v:"17", l:"chapters"},
+  {v:"5", l:"RAGAS metrics"}
+];
+
+/* ---------- PIPELINE (runtime flow) ---------- */
+// id, x, y, w, h, stage, shape, label, sub, role, tool
+const PIPE = [
+  {id:"start", x:144,y:24,  w:212,h:46, stage:null, shape:"pill", label:"Question in", sub:'“how did harry beat quirrell?”',
+    role:"A user question enters the graph. It may be a simple lookup or a multi-step reasoning question that no single retrieval can answer.", tool:[]},
+  {id:"anonymize", x:144,y:104,w:212,h:46, stage:"reason", shape:"rect", label:"Anonymize", sub:"mask named entities",
+    role:"Replaces named entities with placeholders — “Harry Potter” → X, “Voldemort” → Y — so the planner reasons from the text, not from the LLM's prior knowledge of the story.", tool:["Llama-3.3-70B · Together"]},
+  {id:"planner", x:144,y:182,w:212,h:46, stage:"plan", shape:"rect", label:"Planner", sub:"high-level strategy",
+    role:"Builds a step-by-step plan for the anonymized question — e.g. identify X and Y, find their final confrontation, analyze X's actions, draft an answer.", tool:["Llama-3.3-70B · Together"]},
+  {id:"deanon", x:144,y:260,w:212,h:46, stage:"reason", shape:"rect", label:"De-anonymize plan", sub:"restore real names",
+    role:"Puts the real names back into the plan so each step is concrete and usable against the actual book.", tool:["Llama-3.3-70B · Together"]},
+  {id:"breakdown", x:144,y:338,w:212,h:46, stage:"plan", shape:"rect", label:"Break-down plan", sub:"→ executable tasks",
+    role:"Refines each high-level step into a concrete task that can be executed by exactly one retriever (chunks, summaries, or quotes) or answered directly from context.", tool:["Llama-3.3-70B · Together"]},
+  {id:"taskhandler", x:144,y:432,w:212,h:52, stage:"plan", shape:"rect", label:"Task handler", sub:"pick a tool per task",
+    role:"The loop's hub. For the current task it chooses one of four tools — retrieve chunks, retrieve summaries, retrieve quotes, or answer-from-context — and avoids repeating the last tool used.", tool:["Llama-3.3-70B · Together"], loop:true},
+
+  {id:"kb", x:560,y:346,w:212,h:44, stage:"index", shape:"rect", label:"Knowledge base", sub:"FAISS ×3 · M2-BERT",
+    role:"The book is stored three ways — 1000-char chunks, LLM chapter summaries, and ~1,337 extracted quotes — each embedded with M2-BERT-32K into its own FAISS index. The three retrievers below read from these stores.", tool:["FAISS","M2-BERT-80M-32K"], kb:true},
+
+  {id:"toolchunks", x:560,y:406,w:212,h:44, stage:"retrieve", shape:"rect", label:"Retrieve chunks", sub:"chunks store · k=1",
+    role:"Fetches the single most relevant 1000-character passage for general context. In the full system each retrieval runs its own distill → grounding-check loop so only faithful, on-topic content survives.", tool:["FAISS · k=1"]},
+  {id:"toolsummaries", x:560,y:458,w:212,h:44, stage:"retrieve", shape:"rect", label:"Retrieve summaries", sub:"summaries store · k=1",
+    role:"Fetches the most relevant chapter summary, with its chapter citation — best for the gist of a whole chapter rather than a specific line.", tool:["FAISS · k=1"]},
+  {id:"toolquotes", x:560,y:510,w:212,h:44, stage:"retrieve", shape:"rect", label:"Retrieve quotes", sub:"quotes store · k=10",
+    role:"Fetches the top-10 most relevant quotes. Quotes are short and high-signal, so a larger k pulls in more candidate evidence.", tool:["FAISS · k=10"]},
+  {id:"answer", x:560,y:586,w:212,h:46, stage:"answer", shape:"rect", label:"Answer from context", sub:"few-shot Chain-of-Thought",
+    role:"When the gathered context is enough, this answers the task with few-shot Chain-of-Thought reasoning — worked examples steer a consistent reason-then-answer style.", tool:["Llama-3.3-70B · CoT"]},
+
+  {id:"replan", x:520,y:670,w:240,h:48, stage:"plan", shape:"rect", label:"Re-plan", sub:"update remaining plan",
+    role:"Reviews the objective, the steps already done, and the newly gathered context, then rewrites the remaining plan — never empty until the answer is found.", tool:["Llama-3.3-70B · Together"], loop:true},
+  {id:"gate", x:188,y:738,w:124,h:74, stage:null, shape:"diamond", label:"Answerable yet?", sub:"",
+    role:"The exit test. If the aggregated context can now fully answer the question, the loop ends; otherwise control returns to the task handler for the next task.", tool:[]},
+
+  {id:"final", x:144,y:840,w:212,h:46, stage:"answer", shape:"rect", label:"Final answer", sub:"synthesize evidence",
+    role:"Synthesizes all the gathered evidence into one complete, grounded response to the original question.", tool:["Llama-3.3-70B · Together"]},
+  {id:"ragas", x:144,y:918,w:212,h:46, stage:"eval", shape:"rect", label:"Evaluate · RAGAS", sub:"5 quality metrics",
+    role:"Scores the answer with RAGAS: correctness, faithfulness, answer relevancy, context recall, and answer similarity — checking it's right and actually grounded in the sources.", tool:["RAGAS"]},
+  {id:"end", x:404,y:918,w:104,h:46, stage:null, shape:"pill", label:"Done", sub:"verified answer",
+    role:"The verified, source-faithful answer is returned.", tool:[]}
+];
+const PIPE_BY={}; PIPE.forEach(n=>PIPE_BY[n.id]=n);
+
+// a, side_a, b, side_b, label, opts
+const EDGES=[
+  ["start","b","anonymize","t","","v"],
+  ["anonymize","b","planner","t","","v"],
+  ["planner","b","deanon","t","","v"],
+  ["deanon","b","breakdown","t","","v"],
+  ["breakdown","b","taskhandler","t","","v"],
+  ["taskhandler","r","toolchunks","l","","h"],
+  ["taskhandler","r","toolsummaries","l","","h"],
+  ["taskhandler","r","toolquotes","l","","h"],
+  ["taskhandler","r","answer","l","","h"],
+  ["kb","b","toolchunks","t","reads","v","dash"],
+  ["toolchunks","b","replan","t","","v"],
+  ["toolsummaries","b","replan","t","","v"],
+  ["toolquotes","b","replan","t","","v"],
+  ["answer","b","replan","t","","v"],
+  ["replan","l","gate","r","","h"],
+  ["gate","b","final","t","yes · answerable","v"],
+  ["final","b","ragas","t","","v"],
+  ["ragas","r","end","l","pass","h"],
+  ["gate","loop","taskhandler","loop","no · next task","loop"]
+];
+
+/* ---------- BUILD ORDER (construction phases) ---------- */
+const BUILD = [
+  {stage:"prepare", name:"Prepare data", steps:[
+    {id:"b_break", label:"3 breakpoints", sub:"chapters · quotes · chunks", role:"Split the raw PDF three ways: 17 chapters (logical), ~1,337 quotes (high-signal lines), and 612 overlapping 1000-char chunks (traditional). Multiple breakpoints capture different kinds of information.", tool:["PyPDF2","RecursiveCharacterTextSplitter"]},
+    {id:"b_clean", label:"Clean text", sub:"tabs · newlines · spaces", role:"Regex cleanup of the messy PDF text: strip tab characters, collapse blank lines, mend words split across line breaks, and squeeze multiple spaces — fewer junk tokens downstream.", tool:["re"]},
+    {id:"b_sum", label:"Summarize chapters", sub:"shrink the big context", role:"Chapters are large and full of filler, so an LLM writes an extensive summary of each, preserving the important information in far fewer tokens.", tool:["DeepSeek-V3","stuff chain"]}
+  ]},
+  {stage:"index", name:"Index", steps:[
+    {id:"b_embed", label:"Embed", sub:"32k-context model", role:"Encode every chunk, summary, and quote into vectors with the M2-BERT-80M-32K embedding model.", tool:["M2-BERT-80M-32K"]},
+    {id:"b_faiss", label:"3 FAISS stores", sub:"chunks / summaries / quotes", role:"Build a separate FAISS vector store for each representation, so retrieval can target the right granularity. Stores can be saved locally and reloaded.", tool:["FAISS"]},
+    {id:"b_retr", label:"3 retrievers", sub:"k = 1 / 1 / 10", role:"Turn each store into a retriever: top-1 for chunks and summaries, top-10 for the short quotes.", tool:["LangChain"]}
+  ]},
+  {stage:"reason", name:"Core RAG components", steps:[
+    {id:"b_ctx", label:"Retrieve context", sub:"pull from all three", role:"A first retriever function that pulls from chunks, summaries, and quotes and merges them into one combined context string.", tool:["LangChain"]},
+    {id:"b_filter", label:"Filter relevant", sub:"keep only what matters", role:"An LLM strips out everything in the retrieved text that doesn't bear on the query — without adding anything new.", tool:["Llama-3.3-70B · Together"]},
+    {id:"b_rewrite", label:"Query rewriter", sub:"sharpen the question", role:"Rewrites a vague user query into a version optimized for vector retrieval, reasoning about its underlying intent.", tool:["Llama-3-70B · Groq"]},
+    {id:"b_cot", label:"CoT answer", sub:"few-shot reasoning", role:"Answers from context using few-shot Chain-of-Thought examples, so the model reasons step-by-step instead of guessing.", tool:["Llama-3.3-70B · Together"]},
+    {id:"b_rel", label:"Relevancy check", sub:"is this on-topic?", role:"A second, stricter pass that asks the LLM whether the filtered content is actually relevant to the (rewritten) query.", tool:["Llama-3-70B · Groq"]},
+    {id:"b_fact", label:"Grounded on facts", sub:"hallucination guard", role:"Checks that a generated answer is grounded in the provided context — yes/no — to catch hallucinations.", tool:["Llama-3.3-70B · Together"]}
+  ]},
+  {stage:"retrieve", name:"Sub-graphs", steps:[
+    {id:"b_subretr", label:"Retrieval sub-graph ×3", sub:"retrieve → distill → check", role:"Each retriever becomes its own little graph: retrieve, distill to only-relevant content, then verify the distilled text is grounded — looping until it is.", tool:["LangGraph"]},
+    {id:"b_distil", label:"Distill + grounding", sub:"true / false gate", role:"The distillation grounding check returns true only if the condensed content stays faithful to the original source; false sends it back to distill again.", tool:["Llama-3-70B · Groq"]},
+    {id:"b_halluc", label:"Hallucination guard", sub:"answer → grounded?", role:"A sub-graph that re-answers until the answer is grounded in context — tested by forcing a wrong context and confirming it refuses to hallucinate.", tool:["LangGraph"]}
+  ]},
+  {stage:"plan", name:"Agentic plan-execute", steps:[
+    {id:"b_anon", label:"Anonymize / de-anon", sub:"entities ↔ variables", role:"Map named entities to variables before planning (to avoid bias) and restore them afterward so the plan is concrete.", tool:["Llama-3.3-70B · Together"]},
+    {id:"b_plan", label:"Planner", sub:"step-by-step strategy", role:"Generates an ordered, no-superfluous-steps plan whose final step yields the answer.", tool:["Llama-3.3-70B · Together"]},
+    {id:"b_bd", label:"Break-down plan", sub:"executable per step", role:"Rewrites the plan so each step maps to one retriever or a direct answer, carrying all the info it needs.", tool:["Llama-3.3-70B · Together"]},
+    {id:"b_th", label:"Task handler", sub:"tool routing", role:"Decides which of the four tools executes each task, using past steps and aggregated context.", tool:["Llama-3.3-70B · Together"]},
+    {id:"b_replan", label:"Re-planner", sub:"learn and update", role:"Updates the remaining plan from progress and new context, so the agent adapts instead of following a fixed script.", tool:["Llama-3.3-70B · Together"]}
+  ]},
+  {stage:"eval", name:"Evaluate", steps:[
+    {id:"b_ragas", label:"RAGAS · 5 metrics", sub:"correctness · faithfulness · …", role:"Score the finished pipeline against ground-truth answers on answer correctness, faithfulness, answer relevancy, context recall, and answer similarity.", tool:["RAGAS","HuggingFace Datasets"]}
+  ]}
+];
+
+/* ---------- svg helpers ---------- */
+const NS="http://www.w3.org/2000/svg";
+const el=(t,a={})=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);return e;};
+const flow=document.getElementById("flow");
+const edgesG=document.getElementById("edges");
+const nodesG=document.getElementById("nodes");
+const panel=document.getElementById("panel");
+const panelInner=document.getElementById("panelInner");
+const hint=document.getElementById("hint");
+const legendEl=document.getElementById("legend");
+let view="pipe", selected=null;
+
+/* ---------- stats ---------- */
+STATS.forEach(s=>{const d=document.createElement("div");d.className="stat";d.innerHTML=`<div class="v">${s.accent?`<span>${s.v}</span>`:s.v}</div><div class="l">${s.l}</div>`;document.getElementById("stats").appendChild(d);});
+
+/* ---------- anchors + edge paths ---------- */
+function anchor(n,side){
+  const cx=n.x+n.w/2, cy=n.y+n.h/2;
+  if(side==="l")return{x:n.x,y:cy};
+  if(side==="r")return{x:n.x+n.w,y:cy};
+  if(side==="t")return{x:cx,y:n.y};
+  if(side==="b")return{x:cx,y:n.y+n.h};
+  return{x:cx,y:cy};
+}
+function curve(p0,p1,orient){
+  if(orient==="v"){const k=Math.min(70,Math.max(22,Math.abs(p1.y-p0.y)/2)),s=p1.y>p0.y?1:-1;
+    return `M${p0.x},${p0.y} C ${p0.x},${p0.y+s*k} ${p1.x},${p1.y-s*k} ${p1.x},${p1.y}`;}
+  const k=Math.min(80,Math.max(26,Math.abs(p1.x-p0.x)/2)),s=p1.x>p0.x?1:-1;
+  return `M${p0.x},${p0.y} C ${p0.x+s*k},${p0.y} ${p1.x-s*k},${p1.y} ${p1.x},${p1.y}`;
+}
+
+/* ---------- node drawing ---------- */
+function drawNode(n){
+  const stg = n.stage?STAGES[n.stage]:null;
+  const col = stg?stg.c:"#48566A";
+  const fill = n.id==="start"||n.id==="end" ? "#eef1f5" : (stg? col+"15":"#ffffff");
+  const stroke = stg? col+"66":"var(--line-2)";
+  const g=el("g",{class:"node"+(n.kb?" kbnode":""),"data-id":n.id,tabindex:"0",role:"button","aria-label":`${n.label}. ${n.role}`});
+
+  if(n.shape==="diamond"){
+    const cx=n.x+n.w/2, cy=n.y+n.h/2;
+    g.appendChild(el("polygon",{class:"box",points:`${cx},${n.y} ${n.x+n.w},${cy} ${cx},${n.y+n.h} ${n.x},${cy}`,fill:"#fff",stroke:"#48566A","stroke-width":1.6}));
+    const t=el("text",{class:"nm sm","text-anchor":"middle",x:cx,y:cy+4}); t.textContent=n.label; t.setAttribute("font-size","11.5"); g.appendChild(t);
+  } else {
+    const rx = n.shape==="pill"? n.h/2 : 11;
+    g.appendChild(el("rect",{class:"box",x:n.x,y:n.y,width:n.w,height:n.h,rx,fill,stroke,"stroke-width":1.4}));
+    if(stg && n.shape!=="pill") g.appendChild(el("rect",{x:n.x,y:n.y,width:n.w,height:3.4,rx:1.7,fill:col}));
+    const hasSub = n.sub && n.sub.length;
+    const ty = hasSub ? n.y+n.h/2-3 : n.y+n.h/2+4;
+    const t=el("text",{class:"nm"+(n.kb?"":""),x:n.x+14,y:ty}); t.textContent=n.label; g.appendChild(t);
+    if(hasSub){const s=el("text",{class:"sub",x:n.x+14,y:n.y+n.h/2+13}); s.textContent=n.sub; g.appendChild(s);}
+    if(n.kb){const k=el("text",{x:n.x+n.w-12,y:n.y+18,"text-anchor":"end","font-family":"var(--mono)","font-size":"8.5",fill:col}); k.textContent="◳ index"; g.appendChild(k);}
+  }
+  return g;
+}
+
+function renderPipe(){
+  flow.setAttribute("viewBox","0 0 920 1010");
+  edgesG.innerHTML="";nodesG.innerHTML="";flow.classList.remove("dim");
+
+  EDGES.forEach(([a,sa,b,sb,label,orient,cls])=>{
+    const na=PIPE_BY[a], nb=PIPE_BY[b];
+    let d;
+    if(orient==="loop"){
+      const p0=anchor(na,"l"), p1=anchor(nb,"l");
+      d=`M${p0.x},${p0.y} C 64,${p0.y} 64,${p1.y} ${p1.x},${p1.y}`;
+    } else {
+      d=curve(anchor(na,sa),anchor(nb,sb),orient);
+    }
+    const e=el("path",{class:"edge"+(cls==="dash"?" dash":"")+(orient==="loop"?" loop":""),d,"data-a":a,"data-b":b,"marker-end":"url(#arrow)"});
+    edgesG.appendChild(e);
+    if(label){
+      let lx,ly;
+      if(orient==="loop"){lx=66;ly=(anchor(na,"l").y+anchor(nb,"l").y)/2;}
+      else{const p0=anchor(na,sa),p1=anchor(nb,sb);lx=(p0.x+p1.x)/2;ly=(p0.y+p1.y)/2;}
+      const lg=el("g",{class:"elabel","data-a":a,"data-b":b});
+      const tw=label.length*5.4+8;
+      lg.appendChild(el("rect",{x:lx-tw/2,y:ly-7,width:tw,height:13,rx:3}));
+      const tt=el("text",{x:lx,y:ly+2.5,"text-anchor":"middle"}); tt.textContent=label; lg.appendChild(tt);
+      edgesG.appendChild(lg);
+    }
+  });
+
+  PIPE.forEach(n=>nodesG.appendChild(drawNode(n)));
+  bindNodes();
+  hint.innerHTML="Read top-to-bottom · the magenta dashed edge is the agentic loop — task → tool → re-plan repeats until the question can be answered";
+  legendStages();
+}
+
+/* ---------- build view ---------- */
+function renderBuild(){
+  edgesG.innerHTML="";nodesG.innerHTML="";flow.classList.remove("dim");
+  const W=920, padX=20, gutter=150, gap=12, bandH=148, top=14;
+  const totalH = top + BUILD.length*bandH + (BUILD.length-1)*gap + 14;
+  flow.setAttribute("viewBox",`0 0 ${W} ${totalH}`);
+  const areaX = padX+gutter+14, areaW = W-padX-(padX+gutter+14);
+  const chipW=164, chipH=46, cgap=12, perRow=Math.max(1,Math.floor((areaW+cgap)/(chipW+cgap)));
+
+  BUILD.forEach((ph,i)=>{
+    const col=STAGES[ph.stage].c, by=top+i*(bandH+gap);
+    // band
+    nodesG.appendChild(el("rect",{x:padX,y:by,width:W-2*padX,height:bandH,rx:13,fill:col+"0e",stroke:col+"3a","stroke-width":1.2}));
+    nodesG.appendChild(el("rect",{x:padX,y:by,width:4,height:bandH,rx:2,fill:col}));
+    // label
+    const lg=el("g",{class:"phaselabel"});
+    lg.appendChild(el("rect",{x:padX+18,y:by+22,width:12,height:12,rx:3,fill:col}));
+    const pi=el("text",{class:"pi",x:padX+18,y:by+50}); pi.textContent="PHASE "+(i+1); lg.appendChild(pi);
+    const pn=el("text",{class:"pn",x:padX+18,y:by+70}); pn.textContent=ph.name; lg.appendChild(pn);
+    const pc=el("text",{class:"pi",x:padX+18,y:by+90}); pc.textContent=ph.steps.length+" step"+(ph.steps.length>1?"s":""); lg.appendChild(pc);
+    nodesG.appendChild(lg);
+    // step chips
+    ph.steps.forEach((st,j)=>{
+      const cxp=areaX+(j%perRow)*(chipW+cgap), cyp=by+22+Math.floor(j/perRow)*(chipH+12);
+      const g=el("g",{class:"node","data-id":st.id,tabindex:"0",role:"button","aria-label":`${st.label}. ${st.role}`});
+      g.appendChild(el("rect",{class:"box",x:cxp,y:cyp,width:chipW,height:chipH,rx:9,fill:"#fff",stroke:col+"66","stroke-width":1.3}));
+      g.appendChild(el("rect",{x:cxp,y:cyp,width:chipW,height:3,rx:1.5,fill:col}));
+      const t=el("text",{class:"nm",x:cxp+12,y:cyp+chipH/2-2}); t.textContent=st.label; t.setAttribute("font-size","12"); g.appendChild(t);
+      const s=el("text",{class:"sub",x:cxp+12,y:cyp+chipH/2+12}); s.textContent=st.sub; g.appendChild(s);
+      nodesG.appendChild(g);
+    });
+  });
+  bindNodes();
+  hint.innerHTML="The guide, in order — six phases from raw PDF to a self-grading agent · tap any step to see what it does";
+  legendStages();
+}
+
+/* ---------- shared ---------- */
+const ALL_ITEMS={};
+PIPE.forEach(n=>ALL_ITEMS[n.id]={name:n.label, stage:n.stage, role:n.role, tool:n.tool, loop:n.loop, kb:n.kb});
+BUILD.forEach(ph=>ph.steps.forEach(st=>ALL_ITEMS[st.id]={name:st.label, stage:ph.stage, role:st.role, tool:st.tool}));
+
+function bindNodes(){
+  nodesG.querySelectorAll(".node").forEach(g=>{
+    const id=g.dataset.id;
+    g.addEventListener("click",()=>selectNode(id));
+    g.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();selectNode(id);}});
+    g.addEventListener("mouseenter",()=>{ if(view==="pipe")hoverPipe(id); else hoverBuild(id); if(!selected)renderPanel(id); });
+    g.addEventListener("mouseleave",()=>{ selected?(view==="pipe"?hoverPipe(selected):hoverBuild(selected)):clearHL(); });
+  });
+}
+function hoverPipe(id){
+  flow.classList.add("dim");
+  const touch=new Set([id]);
+  edgesG.querySelectorAll(".edge").forEach(e=>{
+    const on=e.dataset.a===id||e.dataset.b===id;
+    e.classList.toggle("on",on);
+    if(on){touch.add(e.dataset.a);touch.add(e.dataset.b);}
+  });
+  edgesG.querySelectorAll(".elabel").forEach(l=>l.classList.toggle("on",l.dataset.a===id||l.dataset.b===id));
+  nodesG.querySelectorAll(".node").forEach(g=>g.classList.toggle("on",touch.has(g.dataset.id)));
+}
+function hoverBuild(id){
+  // highlight siblings in the same phase
+  let phStage=null; BUILD.forEach(ph=>ph.steps.forEach(st=>{if(st.id===id)phStage=ph.stage;}));
+  flow.classList.add("dim");
+  const ids=new Set();
+  BUILD.forEach(ph=>{if(ph.stage===phStage)ph.steps.forEach(st=>ids.add(st.id));});
+  nodesG.querySelectorAll(".node").forEach(g=>g.classList.toggle("on",ids.has(g.dataset.id)));
+}
+function clearHL(){flow.classList.remove("dim");nodesG.querySelectorAll(".node").forEach(g=>g.classList.remove("on"));edgesG.querySelectorAll(".edge,.elabel").forEach(e=>e.classList.remove("on"));}
+function markSel(id){nodesG.querySelectorAll(".node").forEach(g=>g.classList.toggle("sel",g.dataset.id===id));}
+function selectNode(id){selected=id;markSel(id);renderPanel(id);view==="pipe"?hoverPipe(id):hoverBuild(id);}
+flow.addEventListener("click",e=>{if(e.target===flow)deselect();});
+function deselect(){selected=null;nodesG.querySelectorAll(".node").forEach(g=>g.classList.remove("sel"));clearHL();}
+document.getElementById("closex").addEventListener("click",()=>{panel.classList.remove("open");deselect();});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"){panel.classList.remove("open");deselect();}});
+
+function renderPanel(id){
+  const it=ALL_ITEMS[id]; if(!it)return;
+  const stg = it.stage?STAGES[it.stage]:null;
+  const col = stg?stg.c:"#48566A";
+  const eyebrow = stg? stg.n : (it.name==="Done"?"Output":"Decision / input");
+  const uses = (it.tool&&it.tool.length)? `<div class="block"><div class="sec-h">Uses</div><div class="uses">${it.tool.map(t=>`<span class="usechip">${t}</span>`).join("")}</div></div>`:"";
+  const loop = it.loop? `<div class="block"><div class="loopnote"><b>↻ In the agentic loop.</b> task handler → tool → re-plan repeats here until the question can be answered.</div></div>`:"";
+  panelInner.innerHTML=`
+    <div class="ph">
+      <div class="accentbar" style="background:${col}"></div>
+      <div class="pe" style="color:${col}">${eyebrow}</div>
+      <h2>${it.name}</h2>
+    </div>
+    <div class="pb">
+      <div class="block"><div class="sec-h">What it does</div><div class="role">${it.role}</div></div>
+      ${uses}
+      ${loop}
+    </div>`;
+  panel.classList.add("open");
+}
+
+/* ---------- legend ---------- */
+function legendStages(){
+  legendEl.innerHTML="";
+  STAGE_ORDER.forEach(k=>{
+    const s=STAGES[k];
+    const c=document.createElement("span"); c.className="chip";
+    c.innerHTML=`<span class="dot" style="background:${s.c}"></span>${s.n}`;
+    legendEl.appendChild(c);
+  });
+}
+
+/* ---------- view switch ---------- */
+function setView(v){
+  view=v; deselect();
+  document.getElementById("viewPipe").setAttribute("aria-pressed",String(v==="pipe"));
+  document.getElementById("viewBuild").setAttribute("aria-pressed",String(v==="build"));
+  document.querySelector(".board").style.minWidth = v==="pipe" ? "620px":"680px";
+  if(v==="pipe")renderPipe(); else renderBuild();
+}
+document.getElementById("viewPipe").addEventListener("click",()=>setView("pipe"));
+document.getElementById("viewBuild").addEventListener("click",()=>setView("build"));
+
+setView("pipe");
+</script>
+</body>
+</html>
